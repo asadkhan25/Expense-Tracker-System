@@ -1,0 +1,458 @@
+import { useState } from 'react';
+import { FiDownload, FiFileText, FiBarChart2 } from 'react-icons/fi';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, Legend, CartesianGrid } from 'recharts';
+import { reportsAPI } from '../services/api';
+import { useApp } from '../context/AppContext';
+
+const Reports = () => {
+  const [dateRange, setDateRange] = useState({
+    start_date: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
+    end_date: new Date().toISOString().split('T')[0],
+  });
+  const [summary, setSummary] = useState(null);
+  const [categoryBreakdown, setCategoryBreakdown] = useState([]);
+  const [trends, setTrends] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('summary');
+  const { formatCurrency } = useApp();
+
+  const COLORS = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
+
+  const fetchReports = async () => {
+    setLoading(true);
+    try {
+      const [summaryRes, categoryRes, trendsRes] = await Promise.all([
+        reportsAPI.getSummary(dateRange),
+        reportsAPI.getCategoryBreakdown({ ...dateRange, type: 'expense' }),
+        reportsAPI.getTrends(dateRange),
+      ]);
+      setSummary(summaryRes.data.data.summary || summaryRes.data.data);
+      setCategoryBreakdown(categoryRes.data.data.categories || []);
+      setTrends(trendsRes.data.data.trends || []);
+    } catch (err) {
+      console.error('Failed to fetch reports:', err);
+    }
+    setLoading(false);
+  };
+
+  const handleExport = async (format) => {
+    try {
+      const response = await reportsAPI.exportReport({ ...dateRange, format });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      const extension = format === 'pdf' ? 'pdf' : 'csv';
+      link.setAttribute('download', `expense-report-${dateRange.start_date}-${dateRange.end_date}.${extension}`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (err) {
+      console.error(`Failed to export ${format.toUpperCase()}:`, err);
+    }
+  };
+
+  return (
+    <div>
+      {/* Controls */}
+      <div className="card" style={{ marginBottom: '1.5rem' }}>
+        <div className="filters">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <label style={{ color: 'var(--text-secondary)' }}>From:</label>
+            <input
+              type="date"
+              className="form-input"
+              value={dateRange.start_date}
+              onChange={(e) => setDateRange({ ...dateRange, start_date: e.target.value })}
+              style={{
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)',
+                border: '2px solid var(--border)',
+                colorScheme: 'dark'
+              }}
+            />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <label style={{ color: 'var(--text-secondary)' }}>To:</label>
+            <input
+              type="date"
+              className="form-input"
+              value={dateRange.end_date}
+              onChange={(e) => setDateRange({ ...dateRange, end_date: e.target.value })}
+              style={{
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)',
+                border: '2px solid var(--border)',
+                colorScheme: 'dark'
+              }}
+            />
+          </div>
+          <button className="btn btn-primary" onClick={fetchReports}>
+            <FiBarChart2 /> Generate Report
+          </button>
+          <button className="btn btn-secondary" onClick={() => handleExport('pdf')}>
+            <FiDownload /> PDF
+          </button>
+          <button className="btn btn-secondary" onClick={() => handleExport('csv')}>
+            <FiFileText /> CSV
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem' }}>
+        <button
+          className={`btn ${activeTab === 'summary' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setActiveTab('summary')}
+        >
+          Summary
+        </button>
+        <button
+          className={`btn ${activeTab === 'categories' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setActiveTab('categories')}
+        >
+          By Category
+        </button>
+        <button
+          className={`btn ${activeTab === 'trends' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setActiveTab('trends')}
+        >
+          Trends
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="loading">
+          <div className="spinner"></div>
+        </div>
+      ) : (
+        <>
+          {/* Summary Tab */}
+          {activeTab === 'summary' && (
+            <div>
+              {summary ? (
+                <>
+                  <div className="stats-grid" style={{ marginBottom: '1.5rem' }}>
+                    <div className="card stat-card">
+                      <div className="stat-info">
+                        <h3 className="amount income">{formatCurrency(summary.totalIncome || 0)}</h3>
+                        <p>Total Income</p>
+                      </div>
+                    </div>
+                    <div className="card stat-card">
+                      <div className="stat-info">
+                        <h3 className="amount expense">{formatCurrency(summary.totalExpenses || 0)}</h3>
+                        <p>Total Expenses</p>
+                      </div>
+                    </div>
+                    <div className="card stat-card">
+                      <div className="stat-info">
+                        <h3>{formatCurrency((summary.totalIncome || 0) - (summary.totalExpenses || 0))}</h3>
+                        <p>Net Income</p>
+                      </div>
+                    </div>
+                    <div className="card stat-card">
+                      <div className="stat-info">
+                        <h3>{summary.transactionCount || 0}</h3>
+                        <p>Transactions</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid-2">
+                    <div className="card">
+                      <div className="card-header">
+                        <h3 className="card-title">Income vs Expenses</h3>
+                      </div>
+                      <div className="chart-container">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={[
+                              { name: 'Income', amount: summary.totalIncome || 0 },
+                              { name: 'Expenses', amount: summary.totalExpenses || 0 },
+                            ]}
+                          >
+                            <XAxis dataKey="name" stroke="var(--text-secondary)" tick={{ fill: 'currentColor', opacity: 0.6 }} />
+                            <YAxis stroke="var(--text-secondary)" tick={{ fill: 'currentColor', opacity: 0.6 }} />
+                            <Tooltip
+                              formatter={(value) => formatCurrency(value)}
+                              contentStyle={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)', borderRadius: '8px', border: 'none' }}
+                              labelStyle={{ color: 'var(--text-primary)' }}
+                            />
+                            <Bar dataKey="amount" fill="#6366f1">
+                              <Cell fill="#22c55e" />
+                              <Cell fill="#ef4444" />
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+
+                    <div className="card">
+                      <div className="card-header">
+                        <h3 className="card-title">Top Expense Categories</h3>
+                      </div>
+                      {categoryBreakdown.filter(c => c.type === 'expense').length > 0 ? (
+                        <div>
+                          {categoryBreakdown.filter(c => c.type === 'expense').slice(0, 5).map((cat, index) => (
+                            <div
+                              key={cat.category_name}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                padding: '0.75rem 0',
+                                borderBottom: '1px solid var(--border)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                <span
+                                  style={{
+                                    width: '8px',
+                                    height: '8px',
+                                    borderRadius: '50%',
+                                    background: COLORS[index % COLORS.length],
+                                  }}
+                                />
+                                <span>{cat.name}</span>
+                              </div>
+                              <span style={{ fontWeight: 600 }}>{formatCurrency(cat.total)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="empty-state">No expense data</div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="card">
+                  <div className="empty-state">
+                    <FiBarChart2 size={48} />
+                    <p>Click "Generate Report" to view summary</p>
+                  </div>
+                                boxShadow: '0 0 10px rgba(34, 197, 94, 0.1)'
+                              }}>Income</span>
+                              <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>vs</span>
+                              <span style={{
+                                backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                                color: '#ef4444',
+                                padding: '4px 10px',
+                                borderRadius: '20px',
+                                border: '1px solid rgba(239, 68, 68, 0.2)',
+                                boxShadow: '0 0 10px rgba(239, 68, 68, 0.1)'
+                              }}>Expenses</span>
+                            </div>
+                          </h3>
+                        </div>
+                        <div className="chart-container" style={{ flex: 1, marginLeft: '-20px' }}>
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={[
+                                { name: 'Income', Income: summary.totalIncome || 0, Expenses: 0 },
+                                { name: 'Expenses', Income: 0, Expenses: summary.totalExpenses || 0 }
+                              ]}
+                              margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
+                            >
+                              <CartesianGrid vertical={false} stroke="rgba(0,0,0,0.05)" strokeDasharray="3 3" />
+                              <XAxis
+                                dataKey="name"
+                                axisLine={false}
+                                tickLine={false}
+                                tick={{ fill: 'currentColor', fontSize: 12, opacity: 0.6 }}
+                                stroke="var(--text-secondary)"
+                                dy={10}
+                              />
+                              <YAxis
+                                axisLine={false}
+                                tickLine={false}
+                                tick={{ fill: 'currentColor', fontSize: 12, opacity: 0.6 }}
+                                stroke="var(--text-secondary)"
+                                tickFormatter={(value) => `$${value}`}
+                              />
+                              <Tooltip
+                                contentStyle={{
+                                  borderRadius: '12px',
+                                  border: 'none',
+                                  boxShadow: '0 8px 20px rgba(0,0,0,0.15)',
+                                  backgroundColor: 'var(--bg-card)',
+                                  color: 'var(--text-primary)'
+                                }}
+                                formatter={(value) => formatCurrency(value)}
+                                labelStyle={{ color: 'var(--text-primary)' }}
+                              />
+                              <Bar
+                                dataKey="Income"
+                                fill="#22c55e"
+                                radius={[8, 8, 0, 0]}
+                                maxBarSize={80}
+                              />
+                              <Bar
+                                dataKey="Expenses"
+                                fill="#ef4444"
+                                radius={[8, 8, 0, 0]}
+                                maxBarSize={80}
+                              />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div >
+
+  {/* Summary Cards */ }
+  < div className = "grid-3" style = {{ marginBottom: '1.5rem' }}>
+                        <div className="card">
+                          <h4 style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '0.5rem' }}>Total Income</h4>
+                          <p style={{ fontSize: '1.75rem', fontWeight: 700, color: '#22c55e', margin: 0 }}>
+                            {formatCurrency(summary.totalIncome)}
+                          </p>
+                        </div>
+                        <div className="card">
+                          <h4 style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '0.5rem' }}>Total Expenses</h4>
+                          <p style={{ fontSize: '1.75rem', fontWeight: 700, color: '#ef4444', margin: 0 }}>
+                            {formatCurrency(summary.totalExpenses)}
+                          </p>
+                        </div>
+                        <div className="card">
+                          <h4 style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '0.5rem' }}>Net Balance</h4>
+                          <p style={{ fontSize: '1.75rem', fontWeight: 700, color: summary.balance >= 0 ? '#22c55e' : '#ef4444', margin: 0 }}>
+                            {formatCurrency(summary.balance)}
+                          </p>
+                        </div>
+                      </div >
+                    </>
+                  )}
+
+{
+  activeTab === 'summary' && !summary && (
+    <div className="card">
+      <div className="empty-state">
+        <FiBarChart2 size={48} />
+        <p>Click "Generate Report" to view summary</p>
+      </div>
+    </div>
+  )
+}
+
+{/* Categories Tab */ }
+{
+  activeTab === 'categories' && (
+    <div className="grid-2">
+      <div className="card">
+        <div className="card-header">
+          <h3 className="card-title">Expense Distribution</h3>
+        </div>
+        <div className="chart-container">
+          {categoryBreakdown.filter(c => c.type === 'expense').length > 0 ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={categoryBreakdown.filter(c => c.type === 'expense')}
+                  dataKey="total"
+                  nameKey="category_name"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={100}
+                  label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                >
+                  {categoryBreakdown.filter(c => c.type === 'expense').map((entry, index) => (
+                    <Cell key={index} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value) => formatCurrency(value)} />
+              </PieChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="empty-state">No expense data</div>
+          )}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h3 className="card-title">Category Breakdown</h3>
+        </div>
+        {categoryBreakdown.length > 0 ? (
+          <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
+            {categoryBreakdown.map((cat, index) => (
+              <div
+                key={`${cat.name || cat.category_name}-${cat.type}`}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '0.75rem 0',
+                  borderBottom: '1px solid var(--border)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <span
+                    style={{
+                      width: '12px',
+                      height: '12px',
+                      borderRadius: '3px',
+                      background: COLORS[index % COLORS.length],
+                    }}
+                  />
+                  <div>
+                    <p style={{ fontWeight: 500 }}>{cat.name || cat.category_name}</p>
+                    <span className={`badge badge-${cat.type === 'income' ? 'success' : 'danger'}`}>
+                      {cat.type}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <p style={{ fontWeight: 600 }}>{formatCurrency(cat.total)}</p>
+                  <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                    {cat.transaction_count || cat.count} transactions
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">Generate report to see breakdown</div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+{/* Trends Tab */ }
+{
+  activeTab === 'trends' && (
+    <div className="card">
+      <div className="card-header">
+        <h3 className="card-title">Income & Expense Trends</h3>
+      </div>
+      <div className="chart-container" style={{ height: '400px' }}>
+        {trends.length > 0 ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={trends}>
+              <XAxis dataKey="date" stroke="var(--text-secondary)" tick={{ fill: 'currentColor', opacity: 0.6 }} />
+              <YAxis stroke="var(--text-secondary)" tick={{ fill: 'currentColor', opacity: 0.6 }} />
+              <Tooltip
+                formatter={(value) => formatCurrency(value)}
+                contentStyle={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)', borderRadius: '8px', border: 'none' }}
+                labelStyle={{ color: 'var(--text-primary)' }}
+              />
+              <Legend />
+              <Line type="monotone" dataKey="income" stroke="#22c55e" strokeWidth={2} name="Income" />
+              <Line type="monotone" dataKey="expense" stroke="#ef4444" strokeWidth={2} name="Expenses" />
+            </LineChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="empty-state">
+            <FiBarChart2 size={48} />
+            <p>Generate report to see trends</p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+                </>
+              )}
+            </div >
+          );
+};
+
+export default Reports;

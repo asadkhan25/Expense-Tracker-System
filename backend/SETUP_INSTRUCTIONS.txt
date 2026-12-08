@@ -1,0 +1,17 @@
+# IMPORTANT: Add these lines to your .env file
+
+# SMTP Configuration for Email (Gmail)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=asadkhan.ak.786.25@gmail.com
+SMTP_PASS=your_gmail_app_password_here
+
+# Frontend URL (REQUIRED - this was missing!)
+FRONTEND_URL=http://localhost:5173
+
+# Instructions:
+# 1. Copy the FRONTEND_URL line above to your .env file
+# 2. Replace SMTP_PASS with your Gmail App Password
+# 3. Restart your backend server (npm run dev)
+# 4. Test with YOUR REAL EMAIL ADDRESS (like asadkhan.ak.786.25@gmail.com)
+#    NOT with user1@exp.com (that email doesn't exist!)

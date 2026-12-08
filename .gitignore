@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment files
+.env
+**/.env
+!.env.example
+!**/.env.example
+
+# Build & Vercel outputs
+dist/
+**/dist/
+.vercel
+
+# Uploads & logs
+backend/uploads/*
+!backend/uploads/.gitkeep
+*.log
+.DS_Store
